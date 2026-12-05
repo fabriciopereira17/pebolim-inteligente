@@ -15,19 +15,19 @@ function pixelTeam(r,g,b){
  if(max<45||d<18||d/max<.24)return 'unknown';
  let hue=max===r?60*((g-b)/d%6):max===g?60*((b-r)/d+2):60*((r-g)/d+4);
  hue=(hue+360)%360;
- return hue>=185&&hue<=265?'blue':(hue<=24||hue>=335)?'red':'unknown';
+ return hue>=190&&hue<=270?'blue':(hue<=18||hue>=330)?'red':'unknown';
 }
 function chooseTeam(blue,red,nb,nr){
- if(nb>=4&&blue>red*1.25)return 'blue';
- if(nr>=4&&red>blue*1.25)return 'red';
+ if(nb>=4&&blue>red*1.18)return 'blue';
+ if(nr>=4&&red>blue*1.18)return 'red';
  return 'unknown';
 }
 function classify(d,w,h,p){
- const radius=Math.max(24,Math.min(58,p.r*7)),inner=p.r+4;
+ const radius=Math.max(18,Math.min(42,p.r*5)),inner=p.r+3;
  let blue=0,red=0,nb=0,nr=0;
  for(let y=Math.max(0,Math.floor(p.y-radius));y<Math.min(h,p.y+radius);y+=2)for(let x=Math.max(0,Math.floor(p.x-radius));x<Math.min(w,p.x+radius);x+=2){
  const dist=Math.hypot(x-p.x,y-p.y);if(dist<inner||dist>radius)continue;
- const k=(y*w+x)*4,t=pixelTeam(d[k],d[k+1],d[k+2]),weight=1/((dist+5)**2);
+ const k=(y*w+x)*4,t=pixelTeam(d[k],d[k+1],d[k+2]),weight=1/((dist+3)**3);
  if(t==='blue'){blue+=weight;nb++}else if(t==='red'){red+=weight;nr++}
  }
  const result=chooseTeam(blue,red,nb,nr);
@@ -35,9 +35,9 @@ function classify(d,w,h,p){
  return result;
 }
 function contactTeam(p,candidate,now){
- if(!p){clearContact();return 'unknown'}
+ if(!p){pendingTeam='unknown';pendingFrames=0;return 'unknown'}
  const old=motionPrev;motionPrev={x:p.x,y:p.y,t:now};
- if(old&&(now-old.t>.25||now-old.t<=0)){clearContact();motionPrev={x:p.x,y:p.y,t:now}}
+ if(old&&(now-old.t>.45||now-old.t<=0)){clearContact();motionPrev={x:p.x,y:p.y,t:now}}
  if(candidate!=='unknown'){
  if(candidate===pendingTeam)pendingFrames++;else{pendingTeam=candidate;pendingFrames=1}
  if(pendingFrames>=2){possessionOwner=candidate;lastContact=now}
@@ -49,7 +49,7 @@ function shotCandidate(old,a,b,now,attack){
  const dt=now-old.t,da=a-old.a,db=b-old.b;
  if(dt<=0||dt>.25||Math.hypot(da,db)>.25||Math.abs(da)/dt<.40)return null;
  const dir=Math.sign(da),target=dir>0?.96:.04,project=b+(target-a)*db/da;
- if(project<.34||project>.66||!(dir>0?a>=.72:a<=.28))return null;
+ if(project<.34||project>.66||!(dir>0?a>=.58:a<=.42))return null;
  return dir===attack?'blue':'red';
 }
 function trackShot(p,team,now){
@@ -59,7 +59,7 @@ function trackShot(p,team,now){
  if(team!=='unknown'&&now-lastContact<=.15)shotOwner={team,t:lastContact};
  if(a>.35&&a<.65&&now-shotLast>.8)shotArmed=true;
  const expected=shotCandidate(old,a,b,now,Number($('attack').value));
- if(expected&&shotOwner&&shotOwner.team===expected&&now-shotOwner.t<=1.2&&shotArmed&&now-shotLast>.8){
+ if(expected&&shotOwner&&shotOwner.team===expected&&now-shotOwner.t<=1.5&&shotArmed&&now-shotLast>.8){
  changeShot(expected,1);shotArmed=false;shotLast=now;$('shotInfo').textContent='Chute estimado: '+(expected==='blue'?'azuis':'vermelhos');
  }
 }
@@ -80,7 +80,14 @@ function changeShot(k,n){shotCounts[k]=Math.max(0,shotCounts[k]+n);shotRender()}
 for(const [id,k,n] of [['addBlue','blue',1],['undoBlue','blue',-1],['addRed','red',1],['undoRed','red',-1]])$(id).onclick=()=>{changeShot(k,n);$('shotInfo').textContent='Contagem ajustada manualmente.'};
 for(const id of ['axis','attack','autoShot','color'])$(id).addEventListener('change',()=>{shotPrev=null;shotOwner=null;shotArmed=true;shotLast=-Infinity});
 function runTests(){
+ const saved={pendingTeam,pendingFrames,possessionOwner,motionPrev,velocityPrev,lastContact};clearContact();const p={x:100,y:100,r:5};const first=contactTeam(p,'blue',0),second=contactTeam(p,'blue',.1),missing=contactTeam(null,'unknown',.2),recovered=contactTeam(p,'unknown',.3),switch1=contactTeam(p,'red',.4),switch2=contactTeam(p,'red',.5),expired=contactTeam(p,'unknown',1.5);({pendingTeam,pendingFrames,possessionOwner,motionPrev,velocityPrev,lastContact}=saved);
  const checks=[
+ ['Posse exige confirmação',first==='unknown'&&second==='blue'],
+ ['Oclusão curta sem inventar posse',missing==='unknown'&&recovered==='blue'],
+ ['Troca de equipe confirmada',switch1==='blue'&&switch2==='red'],
+ ['Posse antiga expira',expired==='unknown'],
+ ['Chute desde meio de campo',shotCandidate({a:.50,b:.5,t:0},.60,.5,.1,1)==='blue'],
+ ['Direção invertida',shotCandidate({a:.50,b:.5,t:0},.60,.5,.1,-1)==='red'],
  ['Azul claro',pixelTeam(60,125,220)==='blue'],
  ['Azul escuro',pixelTeam(20,35,80)==='blue'],
  ['Vermelho',pixelTeam(210,35,40)==='red'],
